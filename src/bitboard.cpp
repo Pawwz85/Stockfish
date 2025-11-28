@@ -38,10 +38,10 @@ alignas(64) Magic Magics[SQUARE_NB][2];
 
 namespace {
 
-Bitboard RookTable[0x19000];   // To store rook attacks
-Bitboard BishopTable[0x1480];  // To store bishop attacks
+SliderAttackInfo RookTable[0x19000 ];   // To store rook attacks
+SliderAttackInfo BishopTable[0x1480  ];  // To store bishop attacks
 
-void init_magics(PieceType pt, Bitboard table[], Magic magics[][2]);
+void init_magics(PieceType pt, SliderAttackInfo table[], Magic magics[][2]);
 
 // Returns the bitboard of target square for the given step
 // from the given square. If the step is off the board, returns empty bitboard.
@@ -138,12 +138,42 @@ Bitboard sliding_attack(PieceType pt, Square sq, Bitboard occupied) {
     return attacks;
 }
 
+Bitboard sliding_attack_xray(PieceType pt, Square sq, Bitboard occupied) {
+
+    Bitboard  xray                = 0;
+    Direction RookDirections[4]   = {NORTH, SOUTH, EAST, WEST};
+    Direction BishopDirections[4] = {NORTH_EAST, SOUTH_EAST, SOUTH_WEST, NORTH_WEST};
+    bool blockerEncountered = false;
+
+    for (Direction d : (pt == ROOK ? RookDirections : BishopDirections))
+    {
+        Square s = sq;
+        blockerEncountered = false;
+        while (safe_destination(s, d))
+        {
+            s += d;
+            if (blockerEncountered)
+                xray |= s;
+            
+            if (occupied & s) 
+            {
+                if (blockerEncountered)
+                    break;
+                else 
+                    blockerEncountered = true;
+            }
+
+        }
+    }
+
+    return xray;
+}
 
 // Computes all rook and bishop attacks at startup. Magic
 // bitboards are used to look up attacks of sliding pieces. As a reference see
 // https://www.chessprogramming.org/Magic_Bitboards. In particular, here we use
 // the so called "fancy" approach.
-void init_magics(PieceType pt, Bitboard table[], Magic magics[][2]) {
+void init_magics(PieceType pt, SliderAttackInfo table[], Magic magics[][2]) {
 
 #ifndef USE_PEXT
     // Optimal PRNG seeds to pick the correct magics in the shortest time
@@ -154,6 +184,8 @@ void init_magics(PieceType pt, Bitboard table[], Magic magics[][2]) {
     int      epoch[4096] = {}, cnt = 0;
 #endif
     Bitboard reference[4096];
+    Bitboard xRayReference[4096];
+
     int      size = 0;
 
     for (Square s = SQ_A1; s <= SQ_H8; ++s)
@@ -185,9 +217,13 @@ void init_magics(PieceType pt, Bitboard table[], Magic magics[][2]) {
             occupancy[size] = b;
 #endif
             reference[size] = sliding_attack(pt, s, b);
+            xRayReference[size] = sliding_attack_xray(pt, s, b);
 
-            if (HasPext)
-                m.attacks[pext(b, m.mask)] = reference[size];
+            if (HasPext){
+                 m.attacks[pext(b, m.mask)].attack = reference[size];
+                 m.attacks[pext(b, m.mask)].xRayAttack = xRayReference[size];
+            }
+               
 
             size++;
             b = (b - m.mask) & m.mask;
@@ -216,9 +252,10 @@ void init_magics(PieceType pt, Bitboard table[], Magic magics[][2]) {
                 if (epoch[idx] < cnt)
                 {
                     epoch[idx]     = cnt;
-                    m.attacks[idx] = reference[i];
+                    m.attacks[idx].attack = reference[i];
+                    m.attacks[idx].xRayAttack = xRayReference[i];
                 }
-                else if (m.attacks[idx] != reference[i])
+                else if (m.attacks[idx].attack != reference[i] || m.attacks[idx].xRayAttack != xRayReference[i])
                     break;
             }
         }

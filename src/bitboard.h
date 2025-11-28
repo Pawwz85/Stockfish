@@ -64,11 +64,15 @@ extern Bitboard LineBB[SQUARE_NB][SQUARE_NB];
 extern Bitboard RayPassBB[SQUARE_NB][SQUARE_NB];
 extern Bitboard PseudoAttacks[PIECE_TYPE_NB][SQUARE_NB];
 
+struct SliderAttackInfo {
+    Bitboard attack;
+    Bitboard xRayAttack; 
+};
 
 // Magic holds all magic bitboards relevant data for a single square
 struct Magic {
     Bitboard  mask;
-    Bitboard* attacks;
+    SliderAttackInfo* attacks;
 #ifndef USE_PEXT
     Bitboard magic;
     unsigned shift;
@@ -89,7 +93,8 @@ struct Magic {
 #endif
     }
 
-    Bitboard attacks_bb(Bitboard occupied) const { return attacks[index(occupied)]; }
+    Bitboard attacks_bb(Bitboard occupied) const { return attacks[index(occupied)].attack; }
+    Bitboard xray_attacks_bb(Bitboard occupied) const { return attacks[index(occupied)].xRayAttack; }
 };
 
 extern Magic Magics[SQUARE_NB][2];

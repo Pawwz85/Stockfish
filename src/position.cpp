@@ -460,30 +460,29 @@ string Position::fen() const {
 // which store respectively the pieces preventing king of color c from being in check
 // and the slider pieces of color ~c pinning pieces of color c to the king.
 void Position::update_slider_blockers(Color c) const {
-
+    /*
+    
+    */
     Square ksq = square<KING>(c);
 
+    // Similarly to using precomputed attack bitboards to generate move bitboards for sliders
+    // one could use precomputed xray bitboards to get  potential pinners.
+    Bitboard snipers = ((Magics[ksq][0].xray_attacks_bb(pieces()) & pieces(QUEEN, BISHOP)) 
+                       |  (Magics[ksq][1].xray_attacks_bb(pieces()) & pieces(QUEEN, ROOK)))
+                        & pieces(~c);
+    
+    Bitboard occupancy = pieces() ^ snipers;
     st->blockersForKing[c] = 0;
     st->pinners[~c]        = 0;
-
-    // Snipers are sliders that attack 's' when a piece and other snipers are removed
-    Bitboard snipers = ((attacks_bb<ROOK>(ksq) & pieces(QUEEN, ROOK))
-                        | (attacks_bb<BISHOP>(ksq) & pieces(QUEEN, BISHOP)))
-                     & pieces(~c);
-    Bitboard occupancy = pieces() ^ snipers;
 
     while (snipers)
     {
         Square   sniperSq = pop_lsb(snipers);
         Bitboard b        = between_bb(ksq, sniperSq) & occupancy;
-
-        if (b && !more_than_one(b))
-        {
-            st->blockersForKing[c] |= b;
-            if (b & pieces(c))
-                st->pinners[~c] |= sniperSq;
-        }
-    }
+        st->blockersForKing[c] |= b;
+        if (b & pieces(c))
+            st->pinners[~c] |= sniperSq;
+    } 
 }
 
 
